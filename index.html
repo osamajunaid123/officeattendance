@@ -223,7 +223,7 @@
 
   <p class="footnote">
     Status logic: Time ≤ 9:20 AM → <b>P</b> (Present) &nbsp;•&nbsp; Time &gt; 9:20 AM → <b>PL</b> (Present Late) &nbsp;•&nbsp; A/L admin khud manually mark karega.<br>
-    Data is Google Sheet se live sync hota hai. Naya employee Sheet mein add karke "Refresh from Sheet" dabayein.
+    Data is Google Sheet se live sync hota hai. Naya employee <b>Employees</b> tab mein add karein; koi left kare to Status = Left aur Leaving Date likh dein, phir "Refresh from Sheet" dabayein.
   </p>
 </div>
 
@@ -243,6 +243,7 @@ const SHEET_API_URL = "https://script.google.com/macros/s/AKfycbwLj6X2o6RlTbqZ_k
 /* ========================================================= */
 
 let records = {}; // empId -> {id, name, designation, status, time, comment}
+let allEmployees = []; // Employees tab ki puri list (Active + Left) - reports ke liye
 let selectedDateApi = "";  // format matching Sheet: "M/d/yyyy"
 let selectedDayName = "";
 
@@ -320,6 +321,7 @@ async function loadFromSheet(){
     if(json.status !== 'success') throw new Error('Bad response');
 
     records = {};
+    allEmployees = json.allEmployees || [];
     json.data.forEach(row => {
       const id = String(row["Employee ID"] || "").trim();
       if(!id) return;
@@ -518,13 +520,18 @@ function populateReportControls(){
   const select = document.getElementById('reportEmployee');
   const previousValue = select.value;
   select.innerHTML = '';
-  Object.values(records).forEach(rec => {
-    const opt = document.createElement('option');
-    opt.value = rec.id;
-    opt.innerText = `${rec.name} (${rec.id})`;
-    select.appendChild(opt);
-  });
-  if(previousValue && records[previousValue]) select.value = previousValue;
+  const list = allEmployees.length
+    ? allEmployees
+    : Object.values(records).map(r => ({ id: r.id, name: r.name, status: 'Active' }));
+  // Active pehle, Left baad mein
+  list.slice().sort((a, b) => (a.status === 'Left') - (b.status === 'Left') || a.id.localeCompare(b.id))
+    .forEach(emp => {
+      const opt = document.createElement('option');
+      opt.value = emp.id;
+      opt.innerText = `${emp.name} (${emp.id})${emp.status === 'Left' ? ' — Left' : ''}`;
+      select.appendChild(opt);
+    });
+  if(previousValue && list.some(e => e.id === previousValue)) select.value = previousValue;
 
   if(!reportControlsInitialized){
     const yearSelect = document.getElementById('reportYear');
